@@ -1,0 +1,56 @@
+name: News bot
+on:
+  schedule:
+    - cron: '3-58/5 * * * *'   # every 5 minutes, avoiding the busy top of the hour
+  workflow_dispatch:
+    inputs:
+      briefing:
+        description: Send a briefing now
+        type: boolean
+        default: true
+permissions:
+  contents: write              # only used for the once-a-day heartbeat below
+concurrency:
+  group: news-bot
+  cancel-in-progress: false
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Load memory of what was already sent
+        uses: actions/cache/restore@v4
+        with:
+          path: state
+          key: state-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: state-
+      - name: Check the news
+        run: node bot.mjs
+        env:
+          DISCORD_URGENT: ${{ secrets.DISCORD_URGENT }}
+          DISCORD_BRIEFING: ${{ secrets.DISCORD_BRIEFING }}
+          DISCORD_ENERGY: ${{ secrets.DISCORD_ENERGY }}
+          DISCORD_TECH: ${{ secrets.DISCORD_TECH }}
+          DISCORD_MARKETS: ${{ secrets.DISCORD_MARKETS }}
+          FORCE_BRIEFING: ${{ inputs.briefing }}
+      - name: Save memory
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: state
+          key: state-${{ github.run_id }}-${{ github.run_attempt }}
+      # GitHub switches off schedules in public projects after 60 days without activity.
+      - name: Daily heartbeat
+        if: always()
+        run: |
+          today=$(date -u +%F)
+          if [ "$(cat heartbeat.txt 2>/dev/null)" != "$today" ]; then
+            echo "$today" > heartbeat.txt
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add heartbeat.txt && git commit -qm "Daily heartbeat" && git push -q
+          fi
