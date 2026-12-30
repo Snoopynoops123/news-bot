@@ -1,6 +1,6 @@
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
-import { settings as S, watchlist, sources, googlePublishers } from './config.mjs';
+import { settings as S, watchlist, sources, googlePublishers, niches } from './config.mjs';
 
 const UA = 'Mozilla/5.0 (compatible; personal-news-reader/1.0)';
 const HOUR = 36e5;
@@ -51,10 +51,17 @@ export function parse(src, body) {
   }).filter(i => i.title.length > 14 && i.url && (src.type !== 'google' || googlePublishers.test(i.source)) && Number.isFinite(i.time));
 }
 
-async function collect() {
-  const failed = [];
-  const lists = await Promise.all(sources.map(async src => {
+// Sources with `every` are read less often, to stay within what the site allows.
+export function dueSources(list, checked, now, all = false) {
+  return list.filter(s => all || !s.every || now - (checked[s.url] ?? 0) >= s.every * 6e4);
+}
+async function collect(checked, all) {
+  const failed = [], list = dueSources(sources, checked, Date.now(), all);
+  let googles = 0;
+  const lists = await Promise.all(list.map(async src => {
+    if (src.every) checked[src.url] = Date.now();
     try {
+      if (src.type === 'google') await sleep(700 * googles++);
       const r = await fetch(src.url, { headers: { 'user-agent': UA }, signal: AbortSignal.timeout(20000) });
       if (!r.ok) throw new Error('HTTP ' + r.status);
       const items = parse(src, await r.text());
@@ -93,10 +100,10 @@ const EVENTS = [
   [4, /\b(cyber ?attack|ransomware|recall(?:s|ed)?|fraud|investigation|antitrust|sues?|lawsuit|ceo (?:resigns|steps down|ousted|fired))\b/i, 'Company risk', 'the company'],
   [4, /\b(cpi|ppi|inflation|payrolls|gdp|crude inventories|gas storage|crude stocks)\b.{0,60}\b(actual|rose|rises|fell|falls|jumps?|drops?|unexpectedly)\b/i, 'Economic data', 'currencies, bonds, commodities'],
   [3, /\b(oil|crude|brent|wti|gas|gold|stocks|shares|uranium|power prices|pound|dollar)\b.{0,40}\b(surg\w+|soar\w*|plung\w+|tumbl\w+|spik\w+|slump\w*|jump\w*|crash\w*)\b/i, 'Big price move', ''],
-  [3, /\b(contract|order|approv\w+|licen[cs]e|investment decision|partnership|deal)\b/i, 'Deal or approval', 'the companies named'],
+  [3, /\b(contract|order|approv\w+|licen[cs]e|investment decision|partnership|deal|mou|wins|secures|awarded|backlog|clearance|funding|financing|expan(?:ds?|sion)|proposes rule|worth of)\b/i, 'Deal or approval', 'the companies named'],
 ];
 const RUMOUR = /\b(rumou?rs?|reportedly|sources?(?: say| said| told|:)|sources familiar|people familiar|in talks|explor(?:es|ing) (?:a )?(?:sale|bid|takeover|merger)|considering|weighs?|mulls?|said to|unconfirmed|speculation|could (?:buy|sell|bid)|may (?:buy|sell|bid)|leaked?)\b/i;
-const FLUFF = /\?|^(why|how|what|when|who|where|here'?s|inside|meet|watch|opinion|analysis|column|podcast|video|photos?|in pictures|week ahead)\b|\b(explained|things to know|(?:morning|evening) briefing|explore how|roundup|shares soar as|calls for .{0,40}talks|already priced|stocks to (?:buy|watch)|best .{0,20}(?:stocks|deals)|in (?:maps|charts|\w+ charts)|recap|review|years? ago|anniversary|price target|market size|cagr|forecast to 20\d\d|shareholder alert|class action|investors? (?:who|with) losses|law firm|transaction in own shares|holding\(s\) in company)\b/i;
+const FLUFF = /\?|^(why|how|what|when|who|where|here'?s|inside|meet|watch|opinion|analysis|column|podcast|video|photos?|in pictures|week ahead)\b|\b(explained|things to know|(?:morning|evening) briefing|explore how|roundup|20\d\d preview|top stories|looking back|\w+ stock:|(?:under|out)performs (?:the )?market|shares soar as|calls for .{0,40}talks|already priced|stocks to (?:buy|watch)|best .{0,20}(?:stocks|deals)|in (?:maps|charts|\w+ charts)|recap|review|years? ago|anniversary|price target|market size|cagr|forecast to 20\d\d|shareholder alert|class action|investors? (?:who|with) losses|law firm|transaction in own shares|holding\(s\) in company)\b/i;
 
 const words = s => new Set(s.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').split(/\s+/).filter(w => w.length > 2 && !STOP.has(w)).map(w => w.replace(/(?:ing|ed|es|s)$/, '')));
 const STOP = new Set('the and for with from that this after over into says said will has have are was were its his her their but not new amid about than more out off per how why who what'.split(' '));
@@ -108,7 +115,8 @@ export function same(a, b) {
 
 const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 export function judge(i, watch = watchlist) {
-  const sector = SECTORS.energy.test(i.title) ? 'energy' : SECTORS.tech.test(i.title) ? 'tech' : SECTORS.markets.test(i.title) ? 'markets' : i.sector ?? null;
+  const niche = niches.find(n => n.match.test(i.title));
+  const sector = SECTORS.energy.test(i.title) ? 'energy' : SECTORS.tech.test(i.title) ? 'tech' : SECTORS.markets.test(i.title) ? 'markets' : i.sector ?? (niche ? 'tech' : null);
   const hits = EVENTS.filter(e => e[1].test(i.title)).sort((a, b) => b[0] - a[0]);
   const watched = watch.find(w => new RegExp(`(?<![\\p{L}\\p{N}])${esc(w)}(?![\\p{L}\\p{N}])`, w.length <= 4 ? 'u' : 'iu').test(i.title));
   const big = (hits[0]?.[0] ?? 0) >= 6;
@@ -118,7 +126,7 @@ export function judge(i, watch = watchlist) {
   if (/^\W*(breaking|just in|urgent|alert)\b/i.test(i.title)) score += 1;
   const fluff = FLUFF.test(i.title);
   if (fluff) score -= 6;
-  return { ...i, sector: sector ?? (big ? 'markets' : null), score, fluff, watched, event: hits[0]?.[2], affects: hits[0]?.[3], rumour: RUMOUR.test(i.title), unverified: !!i.fast };
+  return { ...i, sector: sector ?? (big ? 'markets' : null), score, fluff, watched, weight: hits[0]?.[0] ?? 0, niche, event: hits[0]?.[2], affects: hits[0]?.[3], rumour: RUMOUR.test(i.title), unverified: !!i.fast };
 }
 
 // Merge the same story from several outlets; independent coverage adds confidence.
@@ -144,7 +152,7 @@ export const isQuiet = h => S.quietStart > S.quietEnd ? h >= S.quietStart || h <
 
 // ---------- Discord ----------
 const DRY = process.argv.includes('--preview');
-const hooks = { urgent: process.env.DISCORD_URGENT, briefing: process.env.DISCORD_BRIEFING, energy: process.env.DISCORD_ENERGY, tech: process.env.DISCORD_TECH, markets: process.env.DISCORD_MARKETS };
+const hooks = { urgent: process.env.DISCORD_URGENT, briefing: process.env.DISCORD_BRIEFING, engineering: process.env.DISCORD_ENGINEERING, energy: process.env.DISCORD_ENERGY, tech: process.env.DISCORD_TECH, markets: process.env.DISCORD_MARKETS };
 
 async function post(channel, content, { silent = false } = {}) {
   if (DRY) { console.log(`\n--- #${channel}${silent ? ' (silent)' : ''} ---\n${content}`); return true; }
@@ -170,6 +178,11 @@ export function alertText(i, followUp) {
     `**[${escapeMd(i.title)}](${i.url})**`,
     `${escapeMd(outlets(i))} · ${clock(i.time).hm}`,
     i.affects && `Often affects: ${i.affects}`].filter(Boolean).join('\n');
+}
+
+export function nicheText(i) {
+  const flag = i.rumour ? ' · 🟠 RUMOUR - unconfirmed' : i.unverified ? ' · 🟡 EARLY REPORT - not yet verified' : '';
+  return [`${i.niche.icon} **${i.niche.name}**${i.event ? ' · ' + i.event : ''}${flag}`, `**[${escapeMd(i.title)}](${i.url})**`, `${escapeMd(outlets(i))} · ${clock(i.time).hm}`].join('\n');
 }
 
 async function calendar(day) {
@@ -203,17 +216,19 @@ export function chunk(lines, max = 1900) {
 // ---------- main ----------
 const STATE = 'state/state.json';
 export function plan(stories, sent, now) {
-  const recent = stories.filter(i => !i.fluff && now - i.time < S.urgentMaxAgeMinutes * 6e4 && i.time < now + 10 * 6e4);
+  const fresh = i => now - i.time < S.urgentMaxAgeMinutes * 6e4;
+  const recent = stories.filter(i => !i.fluff && (fresh(i) || (i.niche && now - i.time < S.nicheMaxAgeHours * HOUR)) && i.time < now + 10 * 6e4);
   const before = i => sent.find(s => i.titles.some(t => same(s.title, t)));
-  const urgent = [], feed = [];
+  const urgent = [], feed = [], niche = [];
   for (const i of recent) {
     const old = before(i);
     const confirmed = old?.unconfirmed && old.urgent && !i.rumour && !i.unverified;
     if (old && !confirmed) continue;
-    if (i.score >= S.urgentScore) { if (urgent.length < S.maxUrgentPerRun) urgent.push({ i, followUp: !!confirmed }); }   // any extra wait for the next check
+    if (fresh(i) && i.score >= S.urgentScore && (i.weight >= 4 || i.watched)) { if (urgent.length < S.maxUrgentPerRun) urgent.push({ i, followUp: !!confirmed }); }   // any extra wait for the next check
+    else if (!old && i.niche && i.score >= S.nicheScore) { if (niche.length < S.maxNichePerRun) niche.push(i); }
     else if (!old && i.score >= S.feedScore && i.sector && feed.length < 10) feed.push(i);
   }
-  return { urgent, feed };
+  return { urgent, feed, niche };
 }
 
 async function main() {
@@ -230,13 +245,13 @@ async function main() {
   const minutesLeft = S.briefingHour * 60 - (c.hour * 60 + c.minute);
   if (!DRY && !force && state.lastBriefing !== c.day && minutesLeft > 0 && minutesLeft <= 15) { console.log(`waiting ${minutesLeft} min for briefing`); await sleep(minutesLeft * 6e4); }
 
-  const { items, failed } = await collect();
+  const { items, failed } = await collect(state.checked ??= {}, DRY || force);
   const now = Date.now(); c = clock(now);
   if (failed.length > sources.length / 2) { console.error('Most sources failed.'); ok = false; }
   const stories = group(items.filter(i => now - i.time < 24 * HOUR && i.time < now + 10 * 6e4).map(i => judge(i)));
   state.sent = state.sent.filter(s => now - s.at < 36 * HOUR);
   const remember = (i, urgent) => state.sent.push({ title: i.title, at: now, urgent, unconfirmed: i.rumour || i.unverified });
-  const { urgent, feed } = plan(stories, state.sent, now);
+  const { urgent, feed, niche } = plan(stories, state.sent, now);
 
   if (first && !DRY) {
     ok = await post('urgent', '✅ **Your news bot is connected.** Urgent alerts will appear here.') && ok;
@@ -252,13 +267,18 @@ async function main() {
     for (const i of feed) if (DRY || hooks[i.sector]) { if (await post(i.sector, alertText(i).replace('🔴 URGENT', '📰 News'), { silent: true })) remember(i, false); else ok = false; }
   }
 
+  // Separate from the first-run check above, so adding this channel later still works.
+  if (DRY || hooks.engineering) for (const i of niche) {
+    if (await post('engineering', nicheText(i), { silent: true })) remember(i, false); else ok = false;
+  }
+
   const due = c.hour >= S.briefingHour && c.hour < 12 && state.lastBriefing !== c.day;
   if (due || force) {
     let sent = true, loud = true;   // one buzz for the whole briefing
     for (const part of chunk(briefing(stories, await calendar(c.day), failed, now))) sent = await post('briefing', part, { silent: !loud }) && sent, loud = false;
     if (sent) state.lastBriefing = c.day; else ok = false;
   }
-  console.log(`\n${items.length} items, ${stories.length} stories, ${urgent.length} urgent, ${feed.length} feed, ${failed.length} failed sources`);
+  console.log(`\n${items.length} items, ${stories.length} stories, ${urgent.length} urgent, ${niche.length} engineering, ${feed.length} feed, ${failed.length} failed sources`);
   if (!DRY) { await mkdir('state', { recursive: true }); await writeFile(STATE, JSON.stringify(state)); }
   if (!ok) process.exitCode = 1;
 }

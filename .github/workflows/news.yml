@@ -33,6 +33,7 @@ jobs:
         env:
           DISCORD_URGENT: ${{ secrets.DISCORD_URGENT }}
           DISCORD_BRIEFING: ${{ secrets.DISCORD_BRIEFING }}
+          DISCORD_ENGINEERING: ${{ secrets.DISCORD_ENGINEERING }}
           DISCORD_ENERGY: ${{ secrets.DISCORD_ENERGY }}
           DISCORD_TECH: ${{ secrets.DISCORD_TECH }}
           DISCORD_MARKETS: ${{ secrets.DISCORD_MARKETS }}

@@ -41,6 +41,10 @@ Edit `config.mjs`:
 - `urgentScore` - 7 gives more alerts, 9 gives fewer
 - `timezone` - `UTC` is GMT all year. `Europe/London` keeps 7am UK time in summer.
 
+Engineering channel: add a secret called `DISCORD_ENGINEERING` and niche stories (grid equipment, gas turbines, nuclear,
+data centre cooling, chipmaking equipment, LNG/subsea, defence electronics, space) are posted there silently.
+Truly urgent ones still go to `urgent`. Edit `niches` and `nicheScore` in `config.mjs` to tune it.
+
 Optional silent live-feed channels: add secrets `DISCORD_ENERGY`, `DISCORD_TECH` or `DISCORD_MARKETS`.
 
 ## Limits

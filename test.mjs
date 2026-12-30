@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { judge, group, plan, parse, same, isQuiet, chunk, alertText, clean } from './bot.mjs';
+import { judge, group, plan, parse, same, isQuiet, chunk, alertText, clean, nicheText, dueSources } from './bot.mjs';
 import { settings as S } from './config.mjs';
 const now = Date.now();
 const item = (title, o = {}) => ({ title, url: 'https://example.com/a', time: now - 5 * 6e4, source: 'Reuters', trust: 2, ...o });
@@ -49,4 +49,35 @@ test('feed text is made safe', () => {
   const x = parse({ name: 'X', trust: 1 }, `<item><title>Oil [free](http://bad.test) news today</title><link>javascript:alert(1)</link><pubDate>${new Date()}</pubDate></item>`);
   assert.equal(x.length, 0);
   assert.ok(chunk(Array(50).fill('x'.repeat(300))).every(p => p.length <= 2000));
+});
+
+test('niche engineering news goes to the engineering channel', () => {
+  for (const [title, name] of [['Saipem secures two contracts in sub-Saharan Africa', 'LNG & subsea engineering'], ['US DOE Proposes Rule Restricting Power Grid Equipment Imports', 'Grid equipment'],
+    ['SK Hynix to buy $6.9 billion worth of DUV chipmaking tools from ASML', 'Chipmaking equipment'], ['GE Vernova wins gas turbine order from Texas utility', 'Gas turbines & on-site power'],
+    ['Cameco signs uranium supply deal', 'Nuclear & uranium'], ['Hensoldt wins radar contract', 'Defence electronics & drones'], ['Rocket Lab wins satellite launch contract', 'Space'], ['Vertiv expands liquid cooling capacity', 'Data centre cooling & power']]) {
+    const p = plan(group([judge(item(title))]), [], now);
+    assert.equal(p.niche[0]?.niche.name, name, title);
+    assert.equal(p.urgent.length + p.feed.length, 0, title + ' must not appear twice');
+    assert.match(nicheText(p.niche[0]), /example\.com/);
+  }
+});
+test('serious niche news still goes to urgent only', () => {
+  const p = plan(group([judge(item('Siemens Energy issues profit warning'))]), [], now);
+  assert.equal(p.urgent.length, 1); assert.equal(p.niche.length, 0);
+});
+test('ordinary stock chatter stays out of engineering', () => {
+  for (const x of ['Cameco Corp. stock falls Tuesday, underperforms market', 'Why Oklo stock could soar?', 'European navies expand drone fleets and autonomous units: 2027 preview'])
+    assert.equal(plan(group([judge(item(x))]), [], now).niche.length, 0, x);
+});
+
+test('engineering accepts slower news that is too old for urgent', () => {
+  const p = plan(group([judge(item('Siemens Energy issues profit warning', { time: now - 6 * 36e5 }))]), [], now);
+  assert.equal(p.urgent.length, 0); assert.equal(p.niche.length, 1);
+});
+
+test('slower sources are only read every 30 minutes', () => {
+  const list = [{ url: 'a' }, { url: 'b', every: 30 }];
+  assert.equal(dueSources(list, {}, now).length, 2);
+  assert.equal(dueSources(list, { b: now - 10 * 6e4 }, now).length, 1);
+  assert.equal(dueSources(list, { b: now - 31 * 6e4 }, now).length, 2);
 });
