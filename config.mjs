@@ -20,6 +20,7 @@ export const watchlist = [];
 
 // Stories matching these go to the engineering channel, labelled with the niche.
 // The first match wins. Edit the words between the | signs to tune a niche.
+// `news` is optional: extra words that make a story in that niche worth sending.
 export const niches = [
   { name: 'Nuclear & uranium', icon: '☢️', match: /\b(uranium|small modular reactors?|smrs?|nuclear (?:power|plants?|reactors?|energy|fuel)|cameco|bwx technologies|bwxt|oklo|nuscale|kazatomprom)\b/i },
   { name: 'Gas turbines & on-site power', icon: '🔥', match: /\b(gas turbines?|turbine orders?|ge vernova|siemens energy|bloom energy|fuel cells?|on-?site power|behind-the-meter)\b/i },
@@ -27,6 +28,8 @@ export const niches = [
   { name: 'Data centre cooling & power', icon: '❄️', match: /\b(liquid cooling|vertiv|modine|nvent|data cent(?:er|re)s?.{0,60}(?:power|cooling|grid|electricity|megawatts?|gigawatts?|[mg]w)|(?:power|cooling|grid|electricity|megawatts?|gigawatts?).{0,60}data cent(?:er|re)s?)\b/i },
   { name: 'Chipmaking equipment', icon: '🔬', match: /\b(asml|asm international|be semiconductor|besi|applied materials|lam research|tokyo electron|kla|lithography|euv|duv|chip(?:making)? (?:equipment|tools?|gear)|advanced packaging|chip packaging)\b/i },
   { name: 'LNG & subsea engineering', icon: '🚢', match: /\b(technip energies|technipfmc|subsea ?7|saipem|lng (?:projects?|terminals?|plants?|export)|subsea|fpso|offshore (?:contract|project|field))\b/i },
+  { name: 'AI', icon: '🤖', match: /\b(openai|chatgpt|gpt-?\d[\w.]*|anthropic|claude (?:opus|sonnet|haiku|fable|code|ai|\d)|deepmind|gemini (?:ai|\d|pro|flash|ultra)|google['’]s gemini|mistral ai|deepseek|qwen|xai|grok|hugging ?face|artificial intelligence|(?:generative|agentic) ai|large language models?|llms?|(?:ai|foundation|frontier|reasoning|world|open-weight) models?|ai (?:agents?|labs?|chips?|start-?ups?|research(?:ers)?|safety|systems?|assistants?|compute|infrastructure|regulations?|rules|laws?|act|bill))\b/i,
+    news: /\b(launch(?:es|ed)?|releas(?:es|ed)|unveil(?:s|ed)?|introduc(?:es|ed|ing)|debuts?|open-sourc(?:es|ed)|rolls? out|trained|breach(?:ed)?|hack(?:ed)?|stolen|theft|bans?|banned|blocks?|restricts?|limits|ipo|raises?|valuation|breakthrough|outage)\b/i },
   { name: 'Space', icon: '🛰️', match: /\b(rocket lab|planet labs|spacex|satellites?|rocket launch|launch vehicle|orbital)\b/i },
   { name: 'Defence electronics & drones', icon: '🛡️', match: /\b(hensoldt|kratos|aerovironment|anduril|thales|leonardo|saab|radars?|(?:drones?|missiles?|air[- ]defen[cs]e|defen[cs]e).{0,60}(?:contracts?|orders?|procurement|production|deal)|(?:contracts?|orders?|procurement|deal).{0,60}(?:drones?|missiles?|air[- ]defen[cs]e))\b/i },
 ];
@@ -76,6 +79,12 @@ export const sources = [
   { name: 'Google News', type: 'google', trust: 1, every: 30, url: google('(ASML OR "ASM International" OR "BE Semiconductor" OR Vertiv OR Modine OR nVent OR "liquid cooling")') },
   { name: 'Google News', type: 'google', trust: 1, every: 30, url: google('("Technip Energies" OR "Subsea 7" OR Subsea7 OR TechnipFMC OR Saipem OR "LNG project")') },
   { name: 'Google News', type: 'google', trust: 1, every: 30, url: google('(Hensoldt OR Kratos OR AeroVironment OR "Rocket Lab" OR "Planet Labs")') },
+  { name: 'OpenAI', trust: 0, sector: 'tech', every: 30, url: 'https://openai.com/news/rss.xml' },
+  { name: 'Google DeepMind', trust: 0, sector: 'tech', every: 30, url: 'https://deepmind.google/blog/rss.xml' },
+  { name: 'TechCrunch', trust: 1, sector: 'tech', url: 'https://techcrunch.com/category/artificial-intelligence/feed/' },
+  { name: 'The Verge', trust: 1, sector: 'tech', url: 'https://www.theverge.com/rss/ai-artificial-intelligence/index.xml' },
+  { name: 'The Decoder', trust: 1, sector: 'tech', url: 'https://the-decoder.com/feed/' },
+  { name: 'Google News', type: 'google', trust: 1, every: 30, url: google('(OpenAI OR Anthropic OR DeepMind OR "Mistral AI" OR DeepSeek OR xAI OR "AI model" OR "AI chip")') },
   { name: 'Google News', type: 'google', trust: 1, url: google('site:reuters.com (oil OR gas OR energy OR OPEC OR power)') },
   { name: 'Google News', type: 'google', trust: 1, url: google('("in talks" OR "sources say" OR "people familiar" OR "considering a bid") (oil OR gas OR energy OR utility OR chipmaker OR engineering)') },
   { name: 'Google News', type: 'google', trust: 1, url: google('(site:londonstockexchange.com OR site:investegate.co.uk) (energy OR oil OR gas OR power OR engineering) (acquisition OR offer OR "trading update" OR results)') },

@@ -61,6 +61,20 @@ test('niche engineering news goes to the engineering channel', () => {
     assert.match(nicheText(p.niche[0]), /example\.com/);
   }
 });
+test('AI news goes to the engineering channel', () => {
+  for (const t of ['OpenAI launches GPT-6 for developers', 'Anthropic signs compute deal with chipmaker', 'SpaceX covertly used rival AI models, trained Grok on them']) {
+    const p = plan(group([judge(item(t))]), [], now);
+    assert.equal(p.niche[0]?.niche.name, 'AI', t);
+    assert.equal(p.urgent.length + p.feed.length, 0, t);
+  }
+  assert.equal(plan(group([judge(item('Introducing GPT-6', { source: 'OpenAI', trust: 0, sector: 'tech' }))]), [], now).niche.length, 1);
+});
+test('AI chatter and other niches are unaffected', () => {
+  for (const t of ['How to turn off AI assistants in your documents', 'AI chip stocks to watch in 2027', 'AI researchers share their hopes for the year'])
+    assert.equal(plan(group([judge(item(t))]), [], now).niche.length, 0, t);
+  assert.equal(judge(item('Rocket Lab wins satellite launch contract')).niche.name, 'Space');
+  assert.equal(judge(item('Vertiv expands liquid cooling for AI chips')).niche.name, 'Data centre cooling & power');
+});
 test('serious niche news still goes to urgent only', () => {
   const p = plan(group([judge(item('Siemens Energy issues profit warning'))]), [], now);
   assert.equal(p.urgent.length, 1); assert.equal(p.niche.length, 0);

@@ -118,6 +118,7 @@ export function judge(i, watch = watchlist) {
   const niche = niches.find(n => n.match.test(i.title));
   const sector = SECTORS.energy.test(i.title) ? 'energy' : SECTORS.tech.test(i.title) ? 'tech' : SECTORS.markets.test(i.title) ? 'markets' : i.sector ?? (niche ? 'tech' : null);
   const hits = EVENTS.filter(e => e[1].test(i.title)).sort((a, b) => b[0] - a[0]);
+  if (!hits.length && niche?.news?.test(i.title)) hits.push([3, null, 'Launch or development', 'the companies named']);   // never adds to another event, so it cannot cause an urgent alert
   const watched = watch.find(w => new RegExp(`(?<![\\p{L}\\p{N}])${esc(w)}(?![\\p{L}\\p{N}])`, w.length <= 4 ? 'u' : 'iu').test(i.title));
   const big = (hits[0]?.[0] ?? 0) >= 6;
   let score = (hits[0]?.[0] ?? 0) + (hits[1] ? 1 : 0) + i.trust;
